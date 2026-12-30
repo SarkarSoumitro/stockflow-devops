@@ -62,7 +62,17 @@ chmod 600 .env
 } > "$stage/.env"
 candidate=(docker compose --env-file "$stage/.env" -f "$stage/docker-compose.yml")
 "${candidate[@]}" config --quiet
-"${candidate[@]}" pull frontend backend
+# Public GHCR packages must not inherit another project's saved registry login.
+# A fresh CLI config still talks to the same Docker daemon and image cache.
+(
+  registry_config=$(mktemp -d)
+  trap 'rmdir "$registry_config"' EXIT
+  for service in frontend backend; do
+    image=$(sed -n "s/^${service^^}_IMAGE=//p" "$stage/release.env")
+    echo "Pulling public $service release $image"
+    docker --config "$registry_config" pull "$image"
+  done
+)
 "${candidate[@]}" pull --policy missing postgres caddy
 
 previous="$root/releases/last-good"
