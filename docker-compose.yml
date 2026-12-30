@@ -1,0 +1,94 @@
+name: stockflow
+x-db: &db
+  image: postgres:16-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 4s
+    timeout: 3s
+    retries: 20
+services:
+  postgres:
+    <<: *db
+    container_name: stockflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stockflow}
+      POSTGRES_USER: ${POSTGRES_USER:-stockflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: [data:/var/lib/postgresql/data]
+    networks: [private]
+  backend:
+    container_name: stockflow-backend
+    build: ./backend
+    restart: unless-stopped
+    networks: [private,web,telemetry]
+    ports: ["127.0.0.1:${BACKEND_PORT:-8080}:8080"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-stockflow}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-stockflow}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION:-900}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-604800}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Dhaka}
+      APP_CURRENCY: ${APP_CURRENCY:-BDT}
+      STOCKFLOW_OTLP: ${STOCKFLOW_OTLP-http://alloy:4318}
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1:9091/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  frontend:
+    container_name: stockflow-frontend
+    build: ./frontend
+    networks: [web]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${FRONTEND_PORT:-3000}:80"]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1/"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  test-db:
+    <<: *db
+    profiles: [test]
+    networks: [testing]
+    environment:
+      POSTGRES_USER: stocktest
+      POSTGRES_DB: stock_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs: [/var/lib/postgresql/data]
+  backend-test:
+    profiles: [test]
+    build: {context: ./backend, target: test}
+    networks: [testing,downloads]
+    volumes: [maven:/root/.m2]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://test-db:5432/stock_test
+      SPRING_DATASOURCE_USERNAME: stocktest
+    depends_on:
+      test-db: {condition: service_healthy}
+  frontend-test:
+    profiles: [test]
+    build: {context: ./frontend, target: test}
+    volumes: [npm:/root/.npm]
+    networks: [downloads]
+networks:
+  telemetry: {internal: true}
+  private: {internal: true}
+  testing: {internal: true}
+  downloads: {}
+  web: {}
+volumes:
+  data: {}
+  npm: {}
+  maven: {}

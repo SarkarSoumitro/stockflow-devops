@@ -1,0 +1,43 @@
+groups:
+  - name: stockflow
+    rules:
+      - alert: BackendUnreachable
+        expr: 'up{job="stockflow"} == 0'
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "StockFlow metrics unreachable"}
+      - alert: HighServerErrorRate
+        expr: 'sum(rate(stockflow_api_seconds_count{status=~"5.."}[5m])) / sum(rate(stockflow_api_seconds_count[5m])) > 0.05 and sum(increase(stockflow_api_seconds_count[5m])) >= 50'
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "Over 5% HTTP server errors"}
+      - alert: SlowRequests
+        expr: 'histogram_quantile(0.95,sum by(le)(rate(stockflow_api_seconds_bucket[5m]))) > 1 and sum(increase(stockflow_api_seconds_count[5m])) >= 20'
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "API p95 above one second"}
+      - alert: HighHeap
+        expr: 'sum(jvm_memory_used_bytes{area="heap"}) / sum(jvm_memory_max_bytes{area="heap"} > 0) > 0.85'
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Heap usage above 85%"}
+      - alert: DatabaseUnavailable
+        expr: 'stockflow_database_up == 0'
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "Database connection check failed"}
+      - alert: PoolSaturated
+        expr: 'hikaricp_connections_active / hikaricp_connections_max > 0.9'
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Over 90% of database pool busy"}
+      - alert: InventoryFailures
+        expr: 'sum(increase(stockflow_business_total{result="failure",operation!="product_create"}[5m])) >= 5'
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "At least five failed inventory operations in five minutes"}
+      - alert: CollectorUnavailable
+        expr: 'up{job=~"node|cadvisor|collectors"} == 0'
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Telemetry component is unreachable"}

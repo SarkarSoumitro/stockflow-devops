@@ -1,0 +1,54 @@
+{
+  "title": "StockFlow · Request traces",
+  "uid": "sf-traces",
+  "tags": [
+    "stockflow"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests · click a trace ID to inspect spans",
+      "type": "table",
+      "datasource": {
+        "type": "tempo",
+        "uid": "traces"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "traces"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"stockflow\" && kind = server }",
+          "limit": 80
+        }
+      ]
+    }
+  ]
+}

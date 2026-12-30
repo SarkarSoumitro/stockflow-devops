@@ -1,0 +1,26 @@
+name: StockFlow CI
+
+# Merging a pull request also updates main through a push event.
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend-test, frontend-test]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run Docker Compose tests
+        run: docker compose --profile test run --rm --build ${{ matrix.service }}

@@ -1,0 +1,17 @@
+spring:
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  datasource.hikari.maximum-pool-size: 6
+  jackson.deserialization.fail-on-unknown-properties: true
+  jackson.deserialization.accept-float-as-int: false
+logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF
+server.error.include-message: never
+management:
+  server.port: 9091
+  endpoints.web.exposure.include: health,prometheus
+  endpoints.web.discovery.enabled: false
+  endpoint.health.show-details: never
+  metrics.distribution.percentiles-histogram:
+    http.server.requests: true
+    stockflow.api: true

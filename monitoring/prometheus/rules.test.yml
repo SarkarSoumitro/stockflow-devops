@@ -1,0 +1,19 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="stockflow"}'
+        values: '0x6 1x4'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: BackendUnreachable
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: BackendUnreachable
+        exp_alerts:
+          - exp_labels: {job: stockflow, severity: critical}
+            exp_annotations: {summary: StockFlow metrics unreachable}
+      - eval_time: 2m
+        alertname: BackendUnreachable
+        exp_alerts: []

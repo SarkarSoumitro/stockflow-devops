@@ -1,0 +1,96 @@
+name: stockflow-monitoring
+x-service: &service
+  restart: unless-stopped
+  networks: [observability]
+  environment: {GOMAXPROCS: "2"}
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "2"}
+services:
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.5.0
+    networks: [observability, telemetry]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - metrics:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${METRICS_RETENTION:-7d}
+      - --storage.tsdb.retention.size=${METRICS_SIZE:-512MB}
+  grafana:
+    <<: *service
+    image: grafana/grafana:12.3.1
+    ports: ["127.0.0.1:3001:3000"]
+    environment:
+      GOMAXPROCS: "2"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/dashboards:ro
+  alloy:
+    <<: *service
+    image: grafana/alloy:v1.11.3
+    networks: [observability, telemetry]
+    command: [run, --server.http.listen-addr=0.0.0.0:12345, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy]
+    volumes:
+      - ./alloy:/etc/alloy:ro
+      - alloy:/var/lib/alloy
+  loki:
+    <<: *service
+    image: grafana/loki:3.5.5
+    command: [-config.file=/etc/loki/loki.yml]
+    volumes:
+      - ./loki:/etc/loki:ro
+      - logs:/loki
+  tempo:
+    <<: *service
+    image: grafana/tempo:2.8.2
+    command: [-config.file=/etc/tempo/tempo.yml]
+    volumes:
+      - ./tempo:/etc/tempo:ro
+      - traces:/var/tempo
+  alertmanager:
+    <<: *service
+    image: prom/alertmanager:v0.28.1
+    ports: ["127.0.0.1:9093:9093"]
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager, --cluster.listen-address=]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alerts:/alertmanager
+  mailpit:
+    <<: *service
+    image: axllent/mailpit:v1.27.8
+    ports: ["127.0.0.1:8025:8025"]
+    environment:
+      MP_MAX_MESSAGES: "100"
+  node-exporter:
+    <<: *service
+    image: prom/node-exporter:v1.9.1
+    command: [--collector.disable-defaults, --collector.cpu, --collector.meminfo, --collector.diskstats, --collector.loadavg, --collector.netdev, --collector.filesystem]
+  cadvisor:
+    <<: *service
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    cgroup: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    command: [--housekeeping_interval=15s, --store_container_labels=false, --disable_metrics=percpu,sched,tcp,udp,disk,hugetlb,referenced_memory,cpu_topology,resctrl]
+networks:
+  telemetry:
+    external: true
+    name: stockflow_telemetry
+  observability: {}
+volumes:
+  metrics: {}
+  grafana: {}
+  logs: {}
+  traces: {}
+  alerts: {}
+  alloy: {}
