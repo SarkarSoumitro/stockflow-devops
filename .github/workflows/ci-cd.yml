@@ -1,4 +1,4 @@
-name: StockFlow CI
+name: StockFlow CI and GHCR
 
 # Merging a pull request also updates main through a push event.
 on:
@@ -24,3 +24,82 @@ jobs:
           persist-credentials: false
       - name: Run Docker Compose tests
         run: docker compose --profile test run --rm --build ${{ matrix.service }}
+
+  publish:
+    name: Publish StockFlow images
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      FRONTEND: ghcr.io/sarkarsoumitro/stockflow-frontend
+      BACKEND: ghcr.io/sarkarsoumitro/stockflow-backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Finish both builds before publishing either image.
+      - name: Build frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.FRONTEND }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=stockflow-frontend
+          cache-to: type=gha,scope=stockflow-frontend,mode=max
+
+      - name: Build backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.BACKEND }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=stockflow-backend
+          cache-to: type=gha,scope=stockflow-backend,mode=max
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push images and record registry digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'RELEASE_TAG=%s\n' "$GITHUB_SHA" > release.env
+          for service in FRONTEND BACKEND; do
+            image="${!service}:$GITHUB_SHA"
+            docker push "$image"
+            digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s_IMAGE=%s@%s\n' "$service" "${!service}" "$digest" >> release.env
+          done
+          {
+            echo '### Published StockFlow release'
+            echo '```'
+            cat release.env
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save release metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockflow-release-${{ github.sha }}-${{ github.run_attempt }}
+          path: release.env
+          if-no-files-found: error

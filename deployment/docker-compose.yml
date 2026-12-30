@@ -1,9 +1,16 @@
 name: stockflow-ec2
 
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "2"}
+
 services:
   caddy:
+    mem_limit: 80m
     image: caddy:2-alpine
-    restart: unless-stopped
+    <<: *runtime
     environment:
       DOMAIN: ${DOMAIN:?Set the public DNS hostname}
     ports:
@@ -18,8 +25,9 @@ services:
       frontend: {condition: service_healthy}
 
   frontend:
+    mem_limit: 64m
     image: ghcr.io/sarkarsoumitro/stockflow-frontend:${RELEASE_TAG:?Set the published release SHA}
-    restart: unless-stopped
+    <<: *runtime
     networks: [edge, app]
     depends_on:
       backend: {condition: service_healthy}
@@ -30,9 +38,10 @@ services:
       retries: 10
 
   backend:
+    mem_limit: 544m
     image: ghcr.io/sarkarsoumitro/stockflow-backend:${RELEASE_TAG:?Set the published release SHA}
-    restart: unless-stopped
-    networks: [app, database]
+    <<: *runtime
+    networks: [app, database, telemetry]
     depends_on:
       postgres: {condition: service_healthy}
     environment:
@@ -40,6 +49,10 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-stockflow}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set the database password}
       SPRING_PROFILES_ACTIVE: prod
+      STOCKFLOW_OTLP: ${STOCKFLOW_OTLP:-}
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -Xmx272m -Xss512k"
+      SERVER_TOMCAT_THREADS_MAX: "32"
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "4"
       SEED_DEMO_DATA: "false"
       COOKIE_SECURE: "true"
       JWT_SECRET: ${JWT_SECRET:?Set a random signing key}
@@ -57,8 +70,10 @@ services:
       start_period: 30s
 
   postgres:
+    mem_limit: 224m
+    command: ["postgres", "-c", "shared_buffers=48MB", "-c", "max_connections=25", "-c", "work_mem=2MB"]
     image: postgres:16-alpine
-    restart: unless-stopped
+    <<: *runtime
     networks: [database]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-stockflow}
@@ -73,6 +88,7 @@ services:
       retries: 20
 
 networks:
+  telemetry: {internal: true}
   edge: {}
   app: {internal: true}
   database: {internal: true}

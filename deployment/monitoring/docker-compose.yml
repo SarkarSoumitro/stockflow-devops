@@ -1,0 +1,64 @@
+name: stockflow-ec2-monitoring
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "2"}
+services:
+  prometheus:
+    <<: *runtime
+    image: prom/prometheus:v3.5.0
+    mem_limit: 192m
+    environment: {GOMAXPROCS: "1", GOMEMLIMIT: "135MiB"}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=24h
+      - --storage.tsdb.retention.size=200MB
+      - --query.max-concurrency=3
+    networks: [metrics, telemetry]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - timeseries:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  grafana:
+    <<: *runtime
+    image: grafana/grafana:12.3.1
+    mem_limit: 256m
+    networks: [metrics]
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on:
+      prometheus: {condition: service_healthy}
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: "180MiB"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD in monitoring/.env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./datasource.yml:/etc/grafana/provisioning/datasources/metrics.yml:ro
+      - ./stockflow.yml:/etc/grafana/provisioning/dashboards/stockflow.yml:ro
+      - ./api.json:/dashboards/api.json:ro
+      - ./business.json:/dashboards/business.json:ro
+      - ./database.json:/dashboards/database.json:ro
+      - ./jvm.json:/dashboards/jvm.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+networks:
+  metrics: {}
+  telemetry:
+    external: true
+    name: stockflow-ec2_telemetry
+volumes:
+  timeseries: {}
+  grafana: {}

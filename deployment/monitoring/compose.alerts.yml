@@ -1,0 +1,31 @@
+services:
+  prometheus:
+    volumes:
+      - ./prometheus-alerts.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    networks: [metrics]
+    mem_limit: 64m
+    environment: {GOMAXPROCS: "1", GOMEMLIMIT: "42MiB"}
+    ports: ["127.0.0.1:9093:9093"]
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager, --cluster.listen-address=]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alerts:/alertmanager
+    logging:
+      driver: local
+      options: {max-size: "5m", max-file: "2"}
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    restart: unless-stopped
+    networks: [metrics]
+    ports: ["127.0.0.1:8025:8025"]
+    environment: {GOMAXPROCS: "1", MP_MAX_MESSAGES: "30"}
+    mem_limit: 48m
+    logging:
+      driver: local
+      options: {max-size: "5m", max-file: "2"}
+volumes:
+  alerts: {}

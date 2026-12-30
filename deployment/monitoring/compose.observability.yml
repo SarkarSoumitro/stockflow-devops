@@ -1,0 +1,44 @@
+x-collector: &collector
+  networks: [metrics]
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "2"}
+services:
+  alloy:
+    <<: *collector
+    image: grafana/alloy:v1.11.3
+    mem_limit: 128m
+    environment: {GOMAXPROCS: "1", GOMEMLIMIT: "88MiB"}
+    networks: [metrics, telemetry]
+    command: [run, --server.http.listen-addr=0.0.0.0:12345, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy]
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy:/var/lib/alloy
+  loki:
+    <<: *collector
+    image: grafana/loki:3.5.5
+    mem_limit: 192m
+    environment: {GOMAXPROCS: "1", GOMEMLIMIT: "140MiB"}
+    command: [-config.file=/etc/loki/loki.yml]
+    volumes:
+      - ./loki.yml:/etc/loki/loki.yml:ro
+      - logs:/loki
+  tempo:
+    <<: *collector
+    image: grafana/tempo:2.8.2
+    mem_limit: 160m
+    environment: {GOMAXPROCS: "1", GOMEMLIMIT: "112MiB"}
+    command: [-config.file=/etc/tempo/tempo.yml]
+    volumes:
+      - ./tempo.yml:/etc/tempo/tempo.yml:ro
+      - traces:/var/tempo
+  grafana:
+    volumes:
+      - ./signals.yml:/etc/grafana/provisioning/datasources/signals.yml:ro
+      - ./logs.json:/dashboards/logs.json:ro
+      - ./traces.json:/dashboards/traces.json:ro
+volumes:
+  logs: {}
+  traces: {}
+  alloy: {}
