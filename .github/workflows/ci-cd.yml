@@ -1,4 +1,4 @@
-name: StockFlow CI and GHCR
+name: StockFlow CI and EC2 deployment
 
 # Merging a pull request also updates main through a push event.
 on:
@@ -27,6 +27,8 @@ jobs:
 
   publish:
     name: Publish StockFlow images
+    outputs:
+      artifact: stockflow-release-${{ github.sha }}-${{ github.run_attempt }}
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -103,3 +105,60 @@ jobs:
           name: stockflow-release-${{ github.sha }}-${{ github.run_attempt }}
           path: release.env
           if-no-files-found: error
+
+  deploy:
+    name: Deploy StockFlow to EC2
+    needs: publish
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: stockflow-ec2-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.publish.outputs.artifact }}
+          path: release
+      - name: Check that the release is still the main branch tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Transfer release and deploy over verified SSH
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          ADMIN_EMAIL: ${{ vars.STOCKFLOW_ADMIN_EMAIL }}
+          MONITORING: ${{ vars.EC2_MONITORING }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${DEPLOY_KEY:?Missing EC2_SSH_PRIVATE_KEY}" "${KNOWN_HOSTS:?Missing EC2_KNOWN_HOSTS}"
+          temp=$(mktemp -d)
+          trap 'rm -f "$temp/key" "$temp/hosts"; rmdir "$temp"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$temp/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$temp/hosts"
+          unset DEPLOY_KEY KNOWN_HOSTS
+          ssh_opts=(-i "$temp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$temp/hosts")
+          server=ubuntu@stock99.duckdns.org
+          stage="stockflow/incoming-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cp deployment/{docker-compose.yml,Caddyfile,.env.example} scripts/deploy.sh release/
+          mkdir release/monitoring
+          cp deployment/monitoring/*.yml monitoring/grafana/provisioning/dashboards/stockflow.yml \
+            monitoring/grafana/dashboards/{api,business,database,jvm,logs,traces}.json \
+            monitoring/alloy/config.alloy monitoring/prometheus/alerts.yml \
+            monitoring/alertmanager/alertmanager.yml release/monitoring/
+          printf '%s\n' "${ADMIN_EMAIL:-admin@example.test}" > release/admin-email
+          printf '%s\n' "${MONITORING:-metrics}" > release/mode
+          # Only runner-generated numeric IDs and the commit SHA expand locally.
+          # shellcheck disable=SC2029
+          tar -C release -czf - . | ssh "${ssh_opts[@]}" "$server" \
+            "umask 077 && mkdir -p ~/stockflow && mkdir ~/$stage && tar -xzf - -C ~/$stage"
+          # shellcheck disable=SC2029
+          ssh "${ssh_opts[@]}" "$server" "timeout 16m bash ~/$stage/deploy.sh $GITHUB_SHA"

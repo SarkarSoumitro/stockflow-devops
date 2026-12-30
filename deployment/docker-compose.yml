@@ -26,7 +26,7 @@ services:
 
   frontend:
     mem_limit: 64m
-    image: ghcr.io/sarkarsoumitro/stockflow-frontend:${RELEASE_TAG:?Set the published release SHA}
+    image: ${FRONTEND_IMAGE:-ghcr.io/sarkarsoumitro/stockflow-frontend:${RELEASE_TAG:?Set the published release SHA}}
     <<: *runtime
     networks: [edge, app]
     depends_on:
@@ -39,7 +39,7 @@ services:
 
   backend:
     mem_limit: 544m
-    image: ghcr.io/sarkarsoumitro/stockflow-backend:${RELEASE_TAG:?Set the published release SHA}
+    image: ${BACKEND_IMAGE:-ghcr.io/sarkarsoumitro/stockflow-backend:${RELEASE_TAG:?Set the published release SHA}}
     <<: *runtime
     networks: [app, database, telemetry]
     depends_on:
