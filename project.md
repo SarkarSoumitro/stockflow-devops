@@ -14,6 +14,7 @@ The StockFlow root contains the active roadmap. The older TaskFlow source is pre
 - [x] Compose frontend on localhost:3000, backend on localhost:8080 and private PostgreSQL with durable storage. Verify health and service discovery.
 
 ## Phase 3 — Automated testing
+- [x] Add Docker-only coverage checks, Playwright, k6, Promtool and advisory Trivy scans. See [release checks](docs/testing.md#release-checks).
 - [x] Test on isolated PostgreSQL. Receive 100, sell 30, reject 100, transfer 20 and reconcile. Exercise duplicate posting, concurrent sales, rollback, permissions and historical invoices.
 - [x] Run ESLint, strict TypeScript, Vitest, React Testing Library and production builds inside Docker.
 - [x] Verify application health, authentication, proxy, reports and persistence using disposable data. Record actual evidence in docs/testing.md.

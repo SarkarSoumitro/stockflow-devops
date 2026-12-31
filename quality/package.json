@@ -1,0 +1,1 @@
+{"name":"stockflow-browser-tests","private":true,"dependencies":{"@playwright/test":"1.56.1"}}

@@ -67,13 +67,14 @@ stockflow-devops/
 │       ├── main/resources/
 │       │   ├── application.yml, application-dev.yml
 │       │   └── db/migration/V1__stockflow.sql
-│       └── test/java/com/stockflow/InventoryTest.java, WorkflowTest.java
+│       └── test/java/com/stockflow/WorkflowFixture.java, *Test.java, telemetry/
 ├── frontend/
 │   ├── .dockerignore, Dockerfile, nginx.conf, index.html
 │   ├── package.json, package-lock.json, tsconfig.json, vite.config.ts, eslint.config.js
 │   └── src/
 │       ├── main.tsx, App.tsx, api.ts, fields.ts, style.css
-│       └── Dashboard.tsx, Form.tsx, Table.tsx, ui.test.tsx
+│       └── Dashboard.tsx, Form.tsx, Table.tsx, *.test.tsx, api.test.ts, testSupport.tsx
+├── quality/compose.yml, Dockerfile, browser.spec.js, load.js, package*.json
 └── docs/
     ├── architecture.md, database.md, authentication.md, api-documentation.md
     ├── business-rules.md, docker.md, local-setup.md, testing.md

@@ -1,0 +1,59 @@
+name: stockflow-quality
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: browser
+      POSTGRES_PASSWORD: isolated-test-only
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "browser"]
+      interval: 3s
+      retries: 20
+  backend:
+    build: ../backend
+    image: ${QUALITY_BACKEND:-stockflow-quality-backend:local}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/browser
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: isolated-test-only
+      JWT_SECRET: disposable-browser-test-signing-key-only
+      ADMIN_EMAIL: browser@example.test
+      ADMIN_PASSWORD: Local-test-only-829!
+      COOKIE_SECURE: "false"
+      STOCKFLOW_OTLP: ""
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1:9091/actuator/health"]
+      interval: 4s
+      retries: 30
+  frontend:
+    build: ../frontend
+    image: ${QUALITY_FRONTEND:-stockflow-quality-frontend:local}
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1/api/v1/health"]
+      interval: 3s
+      retries: 20
+  browser:
+    # Localhost enables secure-context browser APIs such as crypto.randomUUID.
+    network_mode: "service:frontend"
+    build: .
+    depends_on:
+      frontend: {condition: service_healthy}
+  load:
+    image: grafana/k6:1.0.0
+    command: run /suite/load.js
+    volumes: ["./load.js:/suite/load.js:ro"]
+    depends_on:
+      frontend: {condition: service_healthy}
+  rules:
+    image: prom/prometheus:v3.5.0
+    entrypoint: /bin/promtool
+    working_dir: /rules
+    volumes: ["../monitoring/prometheus:/rules:ro"]
+    command: test rules rules.test.yml
+networks:
+  default: {internal: true}
