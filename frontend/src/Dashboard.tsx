@@ -12,7 +12,7 @@ import { label, format, message, useData, type Row } from "./api";
 import { Grid } from "./Table";
 type Board = Record<string, Row[] | number>;
 const charts = [
-  ["trends", "date", "sales", "purchases"],
+  ["trend", "date", "sales", "purchases"],
   ["top", "product", "units"],
   ["locations", "warehouse", "units"],
   ["mix", "name", "products"],
