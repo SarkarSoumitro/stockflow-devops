@@ -21,6 +21,7 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - timeseries:/prometheus
     healthcheck:
+      start_period: 30s
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
       interval: 10s
       timeout: 5s
@@ -50,6 +51,7 @@ services:
       - ./database.json:/dashboards/database.json:ro
       - ./jvm.json:/dashboards/jvm.json:ro
     healthcheck:
+      start_period: 30s
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 10s
       timeout: 5s

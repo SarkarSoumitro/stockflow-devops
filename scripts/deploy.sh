@@ -124,7 +124,15 @@ if [[ -f docker-compose.yml && -f .env ]]; then
   done
 fi
 if [[ $mode != off ]]; then
-  cp "$stage"/monitoring/* .
+  # Bind-mounted configuration must be readable by the images' non-root UIDs.
+  # Only the public files shipped by CI get this mode. Keep .env owner-only.
+  chmod 700 "$mon"
+  for config in "$stage"/monitoring/*; do
+    case "${config##*/}" in
+      *.yml|*.json|config.alloy) cp "$config" .; chmod 0644 "${config##*/}" ;;
+      *) echo "Unexpected monitoring file"; exit 1 ;;
+    esac
+  done
   if [[ ! -f .env ]]; then
     secret=$(openssl rand -hex 32)
     printf 'GRAFANA_PASSWORD=%s\n' "$secret" > .env
@@ -133,6 +141,17 @@ if [[ $mode != off ]]; then
   printf 'COMPOSE_FILE=%s\n' "$files" >> .env
   chmod 600 .env
   docker compose config --quiet
-  docker compose up -d --no-build --wait --wait-timeout 150
+  # Include readiness diagnostics in Actions without printing environment values.
+  if ! docker compose up -d --no-build --wait --wait-timeout 180; then
+    docker compose ps -a
+    docker compose logs --no-color --tail=40 prometheus
+    for service in prometheus grafana; do
+      container=$(docker compose ps -aq "$service")
+      if [[ -n "$container" ]]; then
+        docker inspect --format '{{.Name}} OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} {{if .State.Health}}{{range .State.Health.Log}}{{.Output}}{{end}}{{end}}' "$container"
+      fi
+    done
+    exit 1
+  fi
   echo "Monitoring mode: $mode"
 fi
